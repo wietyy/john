@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CustomIcon } from "./CustomIcon";
+import { writeStorageValue } from "../storage";
 
 export const JOHN_STORAGE_KEY = "johns";
 export const CURRENT_JOHN_ID_STORAGE_KEY = "currentJohnId";
@@ -183,16 +184,66 @@ export function ActionBar({
 
       const reader = new FileReader();
       reader.onload = () => {
-        try {
-          const parsedData = JSON.parse(reader.result as string);
-          for (const key in parsedData) {
-            const value = parsedData[key];
-            localStorage.setItem(key, value);
-          }
-          window.location.reload();
-        } catch (e) {
-          alert("Failed to load file: invalid JSON format");
+        const result = reader.result;
+        const isText = typeof result === "string";
+
+        if (!isText) {
+          window.alert("Failed to load file: the file could not be read.");
+          return;
         }
+
+        let parsedData: unknown;
+
+        try {
+          parsedData = JSON.parse(result);
+        } catch {
+          window.alert("Failed to load file: invalid JSON format");
+          return;
+        }
+
+        const isObject = typeof parsedData === "object";
+        const isNotNull = parsedData !== null;
+        const isArray = Array.isArray(parsedData);
+
+        if (!isObject || !isNotNull || isArray) {
+          window.alert("Failed to load file: expected an object of saved JOHN values.");
+          return;
+        }
+
+        const confirmMessage = "Loading this file overwrites your current local data. Continue?";
+        const isConfirmed = window.confirm(confirmMessage);
+
+        if (!isConfirmed) {
+          return;
+        }
+
+        const loadedData = parsedData as Record<string, unknown>;
+        let hasInvalidValue = false;
+
+        for (const key in loadedData) {
+          const value = loadedData[key];
+          const isStringValue = typeof value === "string";
+
+          if (!isStringValue) {
+            hasInvalidValue = true;
+            continue;
+          }
+
+          const didWrite = writeStorageValue(key, value);
+
+          if (!didWrite) {
+            return;
+          }
+        }
+
+        if (hasInvalidValue) {
+          window.alert("Some values in that file were not text and were skipped.");
+        }
+
+        window.location.reload();
+      };
+      reader.onerror = () => {
+        window.alert("Failed to load file: the file could not be read.");
       };
       reader.readAsText(file);
     };

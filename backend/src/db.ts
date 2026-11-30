@@ -1,16 +1,20 @@
 import { Pool } from 'pg';
-import bcrypt from 'bcrypt'; // Keep your other imports
+import bcrypt from 'bcrypt';
 
 // 1. Use Bun's native env object
-const databaseUrl = Bun.env.POSTGRES; 
+const databaseUrl = Bun.env.POSTGRES;
 
 // 2. Add a quick sanity check to catch missing variables early
 if (!databaseUrl) {
-  throw new Error("POSTGRES environment variable is not defined!");
+    throw new Error('POSTGRES environment variable is not defined!');
 }
 
 const pool = new Pool({
-  connectionString: databaseUrl
+    connectionString: databaseUrl,
+});
+
+pool.on('error', (error) => {
+    console.error('Unexpected database pool error:', error);
 });
 
 const createTableSql = `CREATE TABLE IF NOT EXISTS main (
@@ -19,22 +23,60 @@ const createTableSql = `CREATE TABLE IF NOT EXISTS main (
     userdata TEXT
 )`;
 
-pool.query(createTableSql).catch((error) => {
-    console.error('Failed to create table:', error);
-});
+let databaseInitialization: Promise<void> | null = null;
+
+function startDatabaseInitialization(): Promise<void> {
+    const initialization = pool.query(createTableSql).then(() => undefined);
+
+    initialization.catch(() => {
+        // Let the next call try again instead of caching a permanent failure.
+        databaseInitialization = null;
+    });
+
+    return initialization;
+}
+
+export async function initializeDatabase(): Promise<void> {
+    if (databaseInitialization === null) {
+        databaseInitialization = startDatabaseInitialization();
+    }
+
+    await databaseInitialization;
+}
+
+async function matchesPassword(password: string, passwordHash: string): Promise<boolean> {
+    try {
+        const isMatch = await bcrypt.compare(password, passwordHash);
+        return isMatch;
+    } catch (error) {
+        // A single corrupted hash should not lock every user out of the app.
+        console.error('Skipping a stored password hash that could not be compared:', error);
+        return false;
+    }
+}
 
 export async function getData(password: string): Promise<string> {
+    await initializeDatabase();
+
     const query = 'SELECT userdata, password_hash FROM main';
-    const res = await pool.query(query);
-    const rows = res.rows as Array<{ userdata: string, password_hash: string }>;
+    const result = await pool.query(query);
+    const rows = result.rows as Array<{
+        userdata: string | null;
+        password_hash: string | null;
+    }>;
 
     for (const row of rows) {
         const passwordHash = row.password_hash;
         const userdata = row.userdata;
-        const isMatch = bcrypt.compareSync(password, passwordHash);
+
+        if (typeof passwordHash !== 'string' || passwordHash.length === 0) {
+            continue;
+        }
+
+        const isMatch = await matchesPassword(password, passwordHash);
 
         if (isMatch) {
-            return userdata;
+            return typeof userdata === 'string' ? userdata : '';
         }
     }
 
@@ -43,15 +85,25 @@ export async function getData(password: string): Promise<string> {
 
 export async function setData(password: string, data: string): Promise<string> {
     try {
+        await initializeDatabase();
+
         const selectQuery = 'SELECT id, password_hash FROM main';
-        const selectRes = await pool.query(selectQuery);
-        const rows = selectRes.rows as Array<{ id: number, password_hash: string }>;
+        const selectResult = await pool.query(selectQuery);
+        const rows = selectResult.rows as Array<{
+            id: number;
+            password_hash: string | null;
+        }>;
 
         let existingId: number | null = null;
 
         for (const row of rows) {
             const rowPasswordHash = row.password_hash;
-            const isMatch = bcrypt.compareSync(password, rowPasswordHash);
+
+            if (typeof rowPasswordHash !== 'string' || rowPasswordHash.length === 0) {
+                continue;
+            }
+
+            const isMatch = await matchesPassword(password, rowPasswordHash);
 
             if (isMatch) {
                 existingId = row.id;
@@ -63,7 +115,7 @@ export async function setData(password: string, data: string): Promise<string> {
 
         if (!hasExistingId) {
             const saltRounds = 12;
-            const hash = bcrypt.hashSync(password, saltRounds);
+            const hash = await bcrypt.hash(password, saltRounds);
             const insertQuery = 'INSERT INTO main (password_hash, userdata) VALUES ($1, $2)';
             await pool.query(insertQuery, [hash, data]);
         } else {

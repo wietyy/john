@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { writeStorageValue } from "../storage";
 
 export const CUSTOM_ICON_STORAGE_KEY = "customIcon";
 
@@ -85,7 +86,12 @@ export function CustomIcon() {
   }
 
   function applyIcon(source: string, nextDraft: string): void {
-    localStorage.setItem(CUSTOM_ICON_STORAGE_KEY, source);
+    const didSave = writeStorageValue(CUSTOM_ICON_STORAGE_KEY, source);
+
+    if (!didSave) {
+      return;
+    }
+
     setCustomIcon(source);
     setIconDraft(nextDraft);
   }

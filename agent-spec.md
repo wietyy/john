@@ -1,9 +1,12 @@
-# Feature (frontend): Custom Icon
+# Task 1: Dependency updates
+- cd into backend and frontend and bun update 'em
+- resolve any bugs created by doing so (typecheck and lint / test)
+
+
+# Task 2: Stability check (backend first, frontend tomorrow)
 ## Abstract
-- Add a click option on the icon (top left corner of app page) that lets you set a custom SVG (link or file upload) as the top-left icon AS WELL AS the favicon for the site itself.
-- For the users who *really* like customizing their JOHN.
+- Check files and their functions for edge cases or badly written code
+- Fix it in an inferred way - add error handling, error messages, and more!
+- greatest abstract ever written ^^^ (other than *Attention is all you need*)
 
-## The Switcher
-- Open a modal upon clicking icon with the settings specified in the abstract.
-- For file uploads, maybe save the svg in localStorage as a data: uri? Seems most effective to me, feel free to suggest if theres a different answer
-
+Grill me if you need more information

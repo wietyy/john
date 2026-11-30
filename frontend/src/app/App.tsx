@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { decrypt, encrypt } from "@wietyy/easycrypt";
 import { getCloud, setCloud } from "./cloud";
+import { writeStorageValue } from "./storage";
 import {
     ActionBar,
     CURRENT_JOHN_ID_STORAGE_KEY,
@@ -98,12 +99,23 @@ function applyCloudData(parsedData: Record<string, string>): boolean {
     let hasChanged = false;
 
     for (const key in parsedData) {
+        const isLoginKey = key === LOGIN_KEY_STORAGE_KEY;
+
+        if (isLoginKey) {
+            continue;
+        }
+
         const value = parsedData[key];
-        const stringValue = String(value);
+        const isStringValue = typeof value === "string";
+
+        if (!isStringValue) {
+            continue;
+        }
+
         const currentValue = localStorage.getItem(key);
 
-        if (currentValue !== stringValue) {
-            localStorage.setItem(key, stringValue);
+        if (currentValue !== value) {
+            localStorage.setItem(key, value);
             hasChanged = true;
         }
     }
@@ -264,12 +276,11 @@ function readNotes(johnId: number): string {
 
 function persistNotes(notes: string, johnId: number): void {
     const scopedKey = getScopedStorageKey(NOTES_STORAGE_KEY, johnId);
-    localStorage.setItem(scopedKey, notes);
+    writeStorageValue(scopedKey, notes);
 }
 
 export function App() {
-    const initializedJohns = initializeJohns();
-    const [johns, setJohns] = useState<John[]>(() => initializedJohns);
+    const [johns, setJohns] = useState<John[]>(() => initializeJohns());
     const [currentJohnId, setCurrentJohnId] = useState(() =>
         readCurrentJohnId(johns),
     );
@@ -284,24 +295,20 @@ export function App() {
     });
 
     const lastSavedPayloadRef = useRef<string>("");
+    const isSavingRef = useRef(false);
 
-    const initializedNotes = readNotes(currentJohnId);
-    const [notes, setNotes] = useState(() => initializedNotes);
+    const [notes, setNotes] = useState(() => readNotes(currentJohnId));
 
-    const initializedTheme = readTheme();
-    const [theme, setTheme] = useState<Theme>(() => initializedTheme);
+    const [theme, setTheme] = useState<Theme>(() => readTheme());
     const [isThemePickerOpen, setIsThemePickerOpen] = useState(false);
     const themeDialogRef = useRef<HTMLDialogElement>(null);
 
-    const initializedBackground = readCustomBackground();
-    const [customBackground, setCustomBackground] = useState(initializedBackground);
-    const [backgroundDraft, setBackgroundDraft] = useState(initializedBackground);
+    const [customBackground, setCustomBackground] = useState(() => readCustomBackground());
+    const [backgroundDraft, setBackgroundDraft] = useState(() => readCustomBackground());
 
-    const initializedBlockOpacity = readBlockOpacity();
-    const [blockOpacity, setBlockOpacity] = useState(initializedBlockOpacity);
+    const [blockOpacity, setBlockOpacity] = useState(() => readBlockOpacity());
 
-    const initializedImageBlur = readImageBlur();
-    const [imageBlur, setImageBlur] = useState(initializedImageBlur);
+    const [imageBlur, setImageBlur] = useState(() => readImageBlur());
 
     useEffect(() => {
         document.documentElement.dataset.theme = theme;
@@ -375,8 +382,11 @@ export function App() {
             return;
         }
 
-        sessionStorage.setItem(CLOUD_AUTO_LOADED_STORAGE_KEY, "true");
-        void loadCloud(password, false);
+        void loadCloud(password, false).then((hasLoaded) => {
+            if (hasLoaded) {
+                sessionStorage.setItem(CLOUD_AUTO_LOADED_STORAGE_KEY, "true");
+            }
+        });
     }, []);
 
     useEffect(() => {
@@ -607,6 +617,13 @@ export function App() {
             return;
         }
 
+        const isEmptyKey = key.trim().length === 0;
+
+        if (isEmptyKey) {
+            window.alert("Your secret key cannot be empty.");
+            return;
+        }
+
         localStorage.setItem(LOGIN_KEY_STORAGE_KEY, key);
         lastSavedPayloadRef.current = "";
         setLoginKey(key);
@@ -637,6 +654,14 @@ export function App() {
             return;
         }
 
+        const isAutoSave = !isManual;
+        const isSaveInFlight = isSavingRef.current;
+
+        if (isAutoSave && isSaveInFlight) {
+            return;
+        }
+
+        isSavingRef.current = true;
         setCloudStatus("saving");
 
         try {
@@ -649,13 +674,24 @@ export function App() {
                 setCloudStatus("saved");
             } else {
                 setCloudStatus("error");
+
+                if (isManual) {
+                    window.alert("Failed to save to the cloud.");
+                }
             }
-        } catch {
+        } catch (error) {
             setCloudStatus("error");
+
+            if (isManual) {
+                const message = error instanceof Error ? error.message : "Failed to save to the cloud.";
+                window.alert(message);
+            }
+        } finally {
+            isSavingRef.current = false;
         }
     }
 
-    async function loadCloud(password: string, isManual: boolean): Promise<void> {
+    async function loadCloud(password: string, isManual: boolean): Promise<boolean> {
         try {
             const encryptedData = await getCloud(password);
             const hasCloudData = encryptedData.length > 0;
@@ -664,12 +700,24 @@ export function App() {
                 if (isManual) {
                     window.alert("No cloud data found for this key.");
                 }
-                return;
+                return true;
             }
 
             const decryptedData = await decodeCloudData(encryptedData, password);
-            const parsedData = JSON.parse(decryptedData) as Record<string, string>;
-            const hasChanged = applyCloudData(parsedData);
+            const parsedData: unknown = JSON.parse(decryptedData);
+            const isObject = typeof parsedData === "object";
+            const isNotNull = parsedData !== null;
+            const isArray = Array.isArray(parsedData);
+
+            if (!isObject || !isNotNull || isArray) {
+                if (isManual) {
+                    window.alert("Cloud data is not in a valid format.");
+                }
+                return false;
+            }
+
+            const cloudData = parsedData as Record<string, string>;
+            const hasChanged = applyCloudData(cloudData);
 
             // What is in local storage now matches the cloud copy, so the refresh
             // below shouldn't trip the unsaved changes warning.
@@ -679,10 +727,14 @@ export function App() {
             if (hasChanged || isManual) {
                 window.location.reload();
             }
-        } catch {
+
+            return true;
+        } catch (error) {
             if (isManual) {
-                window.alert("Failed to load cloud data.");
+                const message = error instanceof Error ? error.message : "Failed to load cloud data.";
+                window.alert(message);
             }
+            return false;
         }
     }
 

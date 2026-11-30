@@ -24,7 +24,8 @@
 
 ### Running it
 - Frontend dev: `cd frontend && bun install && bun run dev`. Build: `bun run build` (runs `tsc -b && vite build` into `frontend/dist`). Lint: `bun run lint` (oxlint).
-- Backend has no scripts. Run it directly: `bun run backend/src/index.ts` (Bun-native; uses `Bun.env`, not `process.env`, for the DB URL).
+- Backend has no scripts. Run it directly: `bun run backend/src/index.ts` (Bun-native; uses `Bun.env`, not `process.env`, for the DB URL). Typecheck with `cd backend && bunx tsc --noEmit`.
+- Dependency bumps: `bun update` in each package, then backend `bunx tsc --noEmit` and frontend `bun run build` + `bun run lint`.
 - The backend serves `frontend/dist` statically, so the built frontend must exist before `/app` works locally. Dockerfile does the build for you.
 - Required env var: `POSTGRES` (Postgres connection string). `backend/src/db.ts` throws at startup if it is missing. README shows the Docker run command.
 - Schema is `schema.psql`: one table `main (id, password_hash, userdata)`.
@@ -34,7 +35,10 @@
 - `textNotes` has a one-time migration: JOHN 1 reads the legacy unscoped `textNotes` key.
 - **Cloud sync**: the client encrypts a JSON blob of all localStorage (minus `loginKey`) with `@wietyy/easycrypt`, using the login key as the password, and POSTs it. The server never sees plaintext data, but it *does* see the password on every call.
 - `backend/src/db.ts` identifies a user by bcrypt-comparing the password against **every row** of `main` (cost 12); `getData` is O(rows) by design. Adding an index/column changes that flow.
-- API surface is only two endpoints: `POST /api/getCloudData` `{password} → {data}`, `POST /api/setCloudData` `{password, data} → {result: "success"|"error"}`. Rate limit: 100 req / 15 min, global.
+- API surface is only two endpoints: `POST /api/getCloudData` `{password} → {data}`, `POST /api/setCloudData` `{password, data} → {result: "success"|"error"}`. Rate limit: 100 req / 15 min, scoped to `/api` only (page/static loads don't count).
+- Backend input contract: both endpoints require non-empty string `password` (≤1024 chars); set also requires string `data`. Bad input returns JSON 400, DB failure returns 500 `{data: ""}` / `{result: "error"}`, malformed JSON returns 400, bodies over 10 MB return 413, unknown `/api` routes return JSON 404. Keep these JSON shapes — the client only reads `data`/`result` and ignores status codes.
+- `express.json` limit is 10 MB because the encrypted payload is *all* of localStorage and can include custom background URLs and the custom icon's base64 data URI.
+- `db.ts` initializes the table lazily/retryably via `initializeDatabase()` (called by `getData`/`setData` and at startup) rather than a fire-and-forget query; a startup DB outage logs a warning instead of crashing, and the next request retries. bcrypt compares/hashes are async to avoid blocking the event loop, and a corrupt stored hash is skipped instead of failing every lookup.
 - Auto-sync every 15s while logged in, plus a `beforeunload` prompt when localStorage differs from the last saved payload. Touching save/load logic means re-checking `lastSavedPayloadRef`.
 - `App.tsx` resets notes/stats/funds/creating-state when `currentJohnId` changes via a render-time `lastJohnId` comparison — keep that pattern if you add per-JOHN state.
 
@@ -51,6 +55,9 @@
 - The image is painted on `body::before` (fixed, `filter: blur()`, negative `inset` scaled to the blur radius). Never put it on `<body>` itself — the filter would blur the app content too, and a static inset would leave a see-through halo at high blur.
 - URL validation happens in an effect in `App.tsx`: a failed `<img>` alert clears the URL, removes `--custom-image-url` and forces the `dark` theme; commit is on Enter/blur in the picker, not per keystroke. Slider changes save immediately so the 15s cloud sync sees the current value.
 - Deleting a JOHN removes its scoped keys but the cloud copy only shrinks after the next successful sync.
+- **Frontend storage/network hardening**: large client writes (`notes`, `transactions`, `funds`, `keyNum`, custom icon, file import) go through `writeStorageValue()` in `app/storage.ts`, which catches quota errors and alerts once instead of crashing a handler. Stored transactions/funds are shape-validated when read (`isTransaction`/`isFund`), so corrupt or hand-edited JSON is skipped rather than crashing on `amount.toFixed()`.
+- `cloud.ts` throws on network failure, a 20 s timeout, or a non-OK/non-JSON server response, using the server's `error` message when present; `App.saveCloud`/`loadCloud` surface those messages on manual actions. Automatic saves are skipped while another auto-save is in flight.
+- The `cloudAutoLoaded` session flag is only set after a successful auto-load attempt (including "no data"), so a network failure retries on the next page load instead of disabling auto-load for the session. `applyCloudData` ignores non-string values and never restores `loginKey`, and `login()` rejects empty/whitespace secret keys.
 - The `mike.svg` avatar in `ActionBar` and `Home` is loaded from a raw.githubusercontent URL, not from `public/`.
 - **Custom icon**: clicking the top-left icon (`CustomIcon.tsx`, rendered by `ActionBar`) opens a `<dialog>` to set an SVG by link or file upload. Stored globally under `customIcon` as a URL or `data:image/svg+xml;base64,…` URI (so cloud sync picks it up), capped at 100 KB per upload. One string drives both the header `<img>` and the `<link rel="icon">`; the module captures the original favicon href at import time so reset restores `/src/mike.svg` rather than a previously applied icon. Reset is an explicit button — emptying the link field does not clear the icon.
 - Bump the `Revision:` date at the top of this file whenever you edit it.

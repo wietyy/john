@@ -6,6 +6,7 @@ import {
     type ReactNode,
 } from "react";
 import { getScopedStorageKey } from "./ActionBar";
+import { writeStorageValue } from "../storage";
 import {
     DeleteIcon,
     EditIcon,
@@ -51,6 +52,25 @@ const COLUMN_HEADINGS = [
     "Delete",
 ];
 
+function isFund(value: unknown): value is Fund {
+    const isObject = typeof value === "object";
+    const isNotNull = value !== null;
+
+    if (!isObject || !isNotNull) {
+        return false;
+    }
+
+    const candidate = value as Record<string, unknown>;
+
+    const hasValidId = typeof candidate.id === "number" && Number.isFinite(candidate.id);
+    const hasValidTitle = typeof candidate.title === "string";
+    const hasValidAmount = typeof candidate.amount === "number" && Number.isFinite(candidate.amount);
+    const hasValidGoal = typeof candidate.goal === "number" && Number.isFinite(candidate.goal);
+    const hasValidNote = candidate.note === undefined || typeof candidate.note === "string";
+
+    return hasValidId && hasValidTitle && hasValidAmount && hasValidGoal && hasValidNote;
+}
+
 function readFunds(johnId: number): Fund[] {
     const scopedKey = getScopedStorageKey(FUNDS_STORAGE_KEY, johnId);
     const stored = localStorage.getItem(scopedKey);
@@ -67,7 +87,7 @@ function readFunds(johnId: number): Fund[] {
     try {
         const parsed: unknown = JSON.parse(finalStored);
         const isArray = Array.isArray(parsed);
-        return isArray ? (parsed as Fund[]) : [];
+        return isArray ? parsed.filter(isFund) : [];
     } catch {
         return [];
     }
@@ -77,7 +97,9 @@ function sumFunds(funds: Fund[]): number {
     const initialTotal = 0;
     const total = funds.reduce((sum, fund) => {
         const fundAmount = fund.amount;
-        return sum + fundAmount;
+        const isAmountNumber = Number.isFinite(fundAmount);
+        const safeAmount = isAmountNumber ? fundAmount : 0;
+        return sum + safeAmount;
     }, initialTotal);
     return total;
 }
@@ -117,13 +139,36 @@ function FundModal({ mode, fund, onSubmit, onClose }: FundModalProps) {
     function submitFund(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
+        const parsedAmount = Number(amount);
+        const parsedGoal = Number(goal);
+        const isAmountNumber = Number.isFinite(parsedAmount);
+        const isGoalNumber = Number.isFinite(parsedGoal);
+
+        if (!isAmountNumber) {
+            window.alert("Please enter a valid amount.");
+            return;
+        }
+
+        if (!isGoalNumber) {
+            window.alert("Please enter a valid goal.");
+            return;
+        }
+
+        const trimmedTitle = title.trim();
+        const hasTitle = trimmedTitle.length > 0;
+
+        if (!hasTitle) {
+            window.alert("Please enter a fund title.");
+            return;
+        }
+
         const trimmedNote = note.trim();
         const noteOrNull = trimmedNote || undefined;
 
         const draft: FundDraft = {
-            title: title,
-            amount: Number(amount),
-            goal: Number(goal),
+            title: trimmedTitle,
+            amount: parsedAmount,
+            goal: parsedGoal,
             note: noteOrNull,
         };
 
@@ -235,7 +280,7 @@ export function FundsTable({
     function persistFunds(next: Fund[]): Fund[] {
         const scopedKey = getScopedStorageKey(FUNDS_STORAGE_KEY, johnId);
         const jsonData = JSON.stringify(next);
-        localStorage.setItem(scopedKey, jsonData);
+        writeStorageValue(scopedKey, jsonData);
         return next;
     }
 

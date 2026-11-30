@@ -6,6 +6,7 @@ import {
     type ReactNode,
 } from "react";
 import { getScopedStorageKey } from "./ActionBar";
+import { writeStorageValue } from "../storage";
 
 type Transaction = {
   id: number;
@@ -25,7 +26,9 @@ function sumTransactions(transactions: Transaction[]): number {
   const total = transactions.reduce(
     (sum, transaction) => {
       const transactionAmount = transaction.amount;
-      return sum + transactionAmount;
+      const isAmountNumber = Number.isFinite(transactionAmount);
+      const safeAmount = isAmountNumber ? transactionAmount : 0;
+      return sum + safeAmount;
     },
     initialTotal,
   );
@@ -69,6 +72,25 @@ export const FIELD_CLASS =
 export const ICON_BUTTON =
   "inline-flex size-4 items-center justify-center text-app-muted transition hover:text-app-text disabled:cursor-not-allowed disabled:text-app-disabled";
 
+function isTransaction(value: unknown): value is Transaction {
+  const isObject = typeof value === "object";
+  const isNotNull = value !== null;
+
+  if (!isObject || !isNotNull) {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+
+  const hasValidId = typeof candidate.id === "number" && Number.isFinite(candidate.id);
+  const hasValidDate = typeof candidate.date === "string";
+  const hasValidTitle = typeof candidate.title === "string";
+  const hasValidAmount = typeof candidate.amount === "number" && Number.isFinite(candidate.amount);
+  const hasValidNote = candidate.note === undefined || typeof candidate.note === "string";
+
+  return hasValidId && hasValidDate && hasValidTitle && hasValidAmount && hasValidNote;
+}
+
 function readTransactions(johnId: number): Transaction[] {
   const scopedKey = getScopedStorageKey(TRANSACTIONS_STORAGE_KEY, johnId);
   const stored = localStorage.getItem(scopedKey);
@@ -85,7 +107,7 @@ function readTransactions(johnId: number): Transaction[] {
   try {
     const parsed: unknown = JSON.parse(finalStored);
     const isArray = Array.isArray(parsed);
-    return isArray ? (parsed as Transaction[]) : [];
+    return isArray ? parsed.filter(isTransaction) : [];
   } catch {
     return [];
   }
@@ -111,13 +133,15 @@ function readKeyNumber(johnId: number): number {
 function writeKeyNumber(value: number, johnId: number): void {
   const scopedKey = getScopedStorageKey(KEY_NUMBER_STORAGE_KEY, johnId);
   const stringValue = String(value);
-  localStorage.setItem(scopedKey, stringValue);
+  writeStorageValue(scopedKey, stringValue);
 }
 
 function today(): string {
   const date = new Date();
-  const isoString = date.toISOString();
-  const datePart = isoString.slice(0, 10);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const datePart = `${year}-${month}-${day}`;
   return datePart;
 }
 
@@ -215,13 +239,29 @@ function TransactionModal({
   function submitTransaction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    const parsedAmount = Number(amount);
+    const isAmountNumber = Number.isFinite(parsedAmount);
+
+    if (!isAmountNumber) {
+      window.alert("Please enter a valid amount.");
+      return;
+    }
+
+    const trimmedTitle = title.trim();
+    const hasTitle = trimmedTitle.length > 0;
+
+    if (!hasTitle) {
+      window.alert("Please enter a transaction title.");
+      return;
+    }
+
     const trimmedNote = note.trim();
     const noteOrNull = trimmedNote || undefined;
 
     const draft: TransactionDraft = {
       date: date,
-      title: title,
-      amount: Number(amount),
+      title: trimmedTitle,
+      amount: parsedAmount,
       note: noteOrNull,
     };
 
@@ -342,7 +382,7 @@ export function TransactionTable({
   function persistTransaction(next: Transaction[]): Transaction[] {
     const scopedKey = getScopedStorageKey(TRANSACTIONS_STORAGE_KEY, johnId);
     const jsonData = JSON.stringify(next);
-    localStorage.setItem(scopedKey, jsonData);
+    writeStorageValue(scopedKey, jsonData);
     return next;
   }
 
