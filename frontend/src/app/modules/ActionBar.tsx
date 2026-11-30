@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { CustomIcon } from "./CustomIcon";
 
 export const JOHN_STORAGE_KEY = "johns";
 export const CURRENT_JOHN_ID_STORAGE_KEY = "currentJohnId";
@@ -201,7 +202,7 @@ export function ActionBar({
   return (
     <div className="flex items-center justify-between gap-4 bg-app-panel px-4 py-2 text-app-text">
       <div className="flex items-center gap-2">
-      <img src="https://raw.githubusercontent.com/wietyy/john/main/frontend/src/mike.svg" alt="prison mike :D" className="w-6 h-6" />
+        <CustomIcon />
         {isEditingName ? (
           <input
             autoFocus

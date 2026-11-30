@@ -1,5 +1,5 @@
 # wietyy's amazing AGENTS.md template
-> Revision: Nov 23, 2026
+> Revision: Nov 30, 2026
 
 ## Quoth Cave Johnson, "what the hell am i supposed to do with this"?
 - This is the AGENTS.md file.
@@ -52,4 +52,5 @@
 - URL validation happens in an effect in `App.tsx`: a failed `<img>` alert clears the URL, removes `--custom-image-url` and forces the `dark` theme; commit is on Enter/blur in the picker, not per keystroke. Slider changes save immediately so the 15s cloud sync sees the current value.
 - Deleting a JOHN removes its scoped keys but the cloud copy only shrinks after the next successful sync.
 - The `mike.svg` avatar in `ActionBar` and `Home` is loaded from a raw.githubusercontent URL, not from `public/`.
+- **Custom icon**: clicking the top-left icon (`CustomIcon.tsx`, rendered by `ActionBar`) opens a `<dialog>` to set an SVG by link or file upload. Stored globally under `customIcon` as a URL or `data:image/svg+xml;base64,…` URI (so cloud sync picks it up), capped at 100 KB per upload. One string drives both the header `<img>` and the `<link rel="icon">`; the module captures the original favicon href at import time so reset restores `/src/mike.svg` rather than a previously applied icon. Reset is an explicit button — emptying the link field does not clear the icon.
 - Bump the `Revision:` date at the top of this file whenever you edit it.
