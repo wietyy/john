@@ -34,6 +34,18 @@ type ActionBarProps = {
   onNewFund?: () => void;
 };
 
+function ActionMenuButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full rounded bg-app-button px-3 py-2 text-sm font-medium text-app-text hover:bg-app-button-hover"
+    >
+      {label}
+    </button>
+  );
+}
+
 export function ActionBar({
   john,
   johns,
@@ -54,12 +66,22 @@ export function ActionBar({
   const [nameDraft, setNameDraft] = useState(john.name);
   const [isSwitching, setIsSwitching] = useState(false);
 
+  const actionsDialogRef = useRef<HTMLDialogElement>(null);
+  const [isActionsOpen, setIsActionsOpen] = useState(false);
+
   useEffect(() => {
     if (isSwitching) {
       const dialogElement = dialogRef.current;
       dialogElement?.showModal();
     }
   }, [isSwitching]);
+
+  useEffect(() => {
+    if (isActionsOpen) {
+      const dialogElement = actionsDialogRef.current;
+      dialogElement?.showModal();
+    }
+  }, [isActionsOpen]);
 
   function openSwitchModal() {
     setIsSwitching(true);
@@ -69,6 +91,61 @@ export function ActionBar({
     const dialogElement = dialogRef.current;
     dialogElement?.close();
     setIsSwitching(false);
+  }
+
+  function openActions() {
+    setIsActionsOpen(true);
+  }
+
+  function closeActions() {
+    const dialogElement = actionsDialogRef.current;
+    dialogElement?.close();
+    setIsActionsOpen(false);
+  }
+
+  function handleWriteCloudClick() {
+    closeActions();
+    onWriteCloud();
+  }
+
+  function handleLoadCloudClick() {
+    closeActions();
+    onLoadCloud();
+  }
+
+  function handleLogoutClick() {
+    closeActions();
+    onLogout();
+  }
+
+  function handleLoginClick() {
+    closeActions();
+    onLogin();
+  }
+
+  function handleSaveFileClick() {
+    closeActions();
+    saveLocalFile();
+  }
+
+  function handleLoadFileClick() {
+    closeActions();
+    loadLocalFile();
+  }
+
+  function handleNewFundClick() {
+    closeActions();
+    onNewFund?.();
+  }
+
+  function handleNewTransactionClick() {
+    closeActions();
+    onNewTransaction?.();
+  }
+
+  function handleSwitchJohnClick() {
+    closeActions();
+    openSwitchModal();
   }
 
   function requestDeleteJohn() {
@@ -251,78 +328,92 @@ export function ActionBar({
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 bg-app-panel px-4 py-2 text-app-text">
-      <div className="flex items-center gap-2">
-        <CustomIcon />
-        {isEditingName ? (
-          <input
-            autoFocus
-            value={nameDraft}
-            onChange={(event) => setNameDraft(event.target.value)}
-            onBlur={saveName}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.currentTarget.blur();
-            }}
-            className="rounded bg-app-raised px-2 py-0.5 text-lg font-semibold text-app-text outline-none"
-          />
-        ) : (
-          <h1
-            onClick={startEditingName}
-            className="cursor-pointer rounded px-2 py-0.5 text-lg font-semibold"
-          >
-            {john.name} JOHN
-          </h1>
-        )}
-        {isLoggedIn ? (
-          <>
-            <button
-              type="button"
-              onClick={onWriteCloud}
-              className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
+    <div className="flex flex-col gap-2 bg-app-panel px-4 py-2 text-app-text md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-x-4 md:gap-y-2">
+      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-2">
+        <div className="flex items-center gap-2">
+          <CustomIcon />
+          {isEditingName ? (
+            <input
+              autoFocus
+              value={nameDraft}
+              onChange={(event) => setNameDraft(event.target.value)}
+              onBlur={saveName}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className="rounded bg-app-raised px-2 py-0.5 text-lg font-semibold text-app-text outline-none"
+            />
+          ) : (
+            <h1
+              onClick={startEditingName}
+              className="cursor-pointer rounded px-2 py-0.5 text-lg font-semibold"
             >
-              Write Cloud
-            </button>
-            <button
-              type="button"
-              onClick={onLoadCloud}
-              className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
-            >
-              Load Cloud
-            </button>
-            <button
-              type="button"
-              onClick={onLogout}
-              className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
-            >
-              Logout
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            onClick={onLogin}
-            className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
-          >
-            Login
-          </button>
-        )}
+              {john.name} JOHN
+            </h1>
+          )}
+        </div>
+
         <button
           type="button"
-          onClick={() => { saveLocalFile(); }}
-          className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
+          onClick={openActions}
+          aria-haspopup="dialog"
+          className="w-full rounded bg-app-button px-3 py-2 text-sm font-medium text-app-text hover:bg-app-button-hover md:hidden"
         >
-          Save File
-        </button>
-        <button
-          type="button"
-          onClick={() => { loadLocalFile(); }}
-          className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
-        >
-          Load File
+          Actions
         </button>
 
+        <div className="hidden flex-wrap items-center gap-2 md:flex">
+          {isLoggedIn ? (
+            <>
+              <button
+                type="button"
+                onClick={onWriteCloud}
+                className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
+              >
+                Write Cloud
+              </button>
+              <button
+                type="button"
+                onClick={onLoadCloud}
+                className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
+              >
+                Load Cloud
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onLogin}
+              className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
+            >
+              Login
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => { saveLocalFile(); }}
+            className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
+          >
+            Save File
+          </button>
+          <button
+            type="button"
+            onClick={() => { loadLocalFile(); }}
+            className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
+          >
+            Load File
+          </button>
+        </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+
+      <div className="hidden flex-wrap items-center gap-2 md:flex">
         <button
           type="button"
           onClick={onNewFund}
@@ -403,6 +494,43 @@ export function ActionBar({
                 New JOHN
               </button>
             </div>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog
+        ref={actionsDialogRef}
+        onClose={closeActions}
+        className="m-auto w-full max-w-md rounded-lg border border-app-border-strong bg-app-dialog p-6 text-app-text backdrop:backdrop-blur-md"
+      >
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">Actions</h2>
+
+          {isLoggedIn ? (
+            <>
+              <ActionMenuButton label="Write Cloud" onClick={handleWriteCloudClick} />
+              <ActionMenuButton label="Load Cloud" onClick={handleLoadCloudClick} />
+              <ActionMenuButton label="Logout" onClick={handleLogoutClick} />
+            </>
+          ) : (
+            <ActionMenuButton label="Login" onClick={handleLoginClick} />
+          )}
+
+          <ActionMenuButton label="Save File" onClick={handleSaveFileClick} />
+          <ActionMenuButton label="Load File" onClick={handleLoadFileClick} />
+          <ActionMenuButton label="New Fund" onClick={handleNewFundClick} />
+          <ActionMenuButton label="New Transaction" onClick={handleNewTransactionClick} />
+          <ActionMenuButton label="Switch JOHN" onClick={handleSwitchJohnClick} />
+
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <div className="text-xs text-app-muted-dim">[ESC] exit</div>
+            <button
+              type="button"
+              onClick={closeActions}
+              className="rounded bg-app-button px-3 py-1 text-sm font-medium text-app-text hover:bg-app-button-hover"
+            >
+              Done
+            </button>
           </div>
         </div>
       </dialog>
