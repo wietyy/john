@@ -22,6 +22,7 @@ import {
 
 const NOTES_STORAGE_KEY = "textNotes";
 const THEME_STORAGE_KEY = "theme";
+const LAYOUT_STORAGE_KEY = "layoutMode";
 const BACKGROUND_STORAGE_KEY = "customBackgroundImage";
 const BLOCK_OPACITY_STORAGE_KEY = "customBlockOpacity";
 const IMAGE_BLUR_STORAGE_KEY = "customBackgroundBlur";
@@ -39,6 +40,15 @@ const THEMES = [
 ] as const;
 
 type Theme = (typeof THEMES)[number]["id"];
+
+const LAYOUT_MODES = [
+    { id: "grid", label: "Grid" },
+    { id: "stacked", label: "Stacked" },
+] as const;
+
+type LayoutMode = (typeof LAYOUT_MODES)[number]["id"];
+
+const STACKED_LAYOUT_QUERY = "(max-width: 767px)";
 
 const LOGIN_KEY_STORAGE_KEY = "loginKey";
 const CLOUD_AUTO_LOADED_STORAGE_KEY = "cloudAutoLoaded";
@@ -172,6 +182,29 @@ function readTheme(): Theme {
     return theme;
 }
 
+function readStoredLayoutMode(): LayoutMode | null {
+    const stored = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    const storedMode = LAYOUT_MODES.find((layoutOption) => layoutOption.id === stored);
+    const layoutMode = storedMode ? storedMode.id : null;
+    return layoutMode;
+}
+
+function isNarrowViewport(): boolean {
+    const mediaQuery = window.matchMedia(STACKED_LAYOUT_QUERY);
+    return mediaQuery.matches;
+}
+
+function readLayoutMode(): LayoutMode {
+    const storedMode = readStoredLayoutMode();
+
+    if (storedMode !== null) {
+        return storedMode;
+    }
+
+    const narrowMode: LayoutMode = isNarrowViewport() ? "stacked" : "grid";
+    return narrowMode;
+}
+
 function isJohn(value: unknown): value is John {
     const isObject = typeof value === "object";
     const isNotNull = value !== null;
@@ -303,6 +336,8 @@ export function App() {
     const [isThemePickerOpen, setIsThemePickerOpen] = useState(false);
     const themeDialogRef = useRef<HTMLDialogElement>(null);
 
+    const [layoutMode, setLayoutMode] = useState<LayoutMode>(() => readLayoutMode());
+
     const [customBackground, setCustomBackground] = useState(() => readCustomBackground());
     const [backgroundDraft, setBackgroundDraft] = useState(() => readCustomBackground());
 
@@ -314,6 +349,29 @@ export function App() {
         document.documentElement.dataset.theme = theme;
         localStorage.setItem(THEME_STORAGE_KEY, theme);
     }, [theme]);
+
+    useEffect(() => {
+        const mediaQuery = window.matchMedia(STACKED_LAYOUT_QUERY);
+
+        function handleViewportChange(event: MediaQueryListEvent): void {
+            const storedMode = readStoredLayoutMode();
+            const hasStoredMode = storedMode !== null;
+
+            if (hasStoredMode) {
+                return;
+            }
+
+            const nextMode: LayoutMode = event.matches ? "stacked" : "grid";
+            setLayoutMode(nextMode);
+        }
+
+        mediaQuery.addEventListener("change", handleViewportChange);
+
+        const removeViewportListener = () => {
+            mediaQuery.removeEventListener("change", handleViewportChange);
+        };
+        return removeViewportListener;
+    }, []);
 
     useEffect(() => {
         const isCustomTheme = theme === "custom";
@@ -458,6 +516,11 @@ export function App() {
         setFundsTotal(0);
         setIsCreating(false);
         setIsCreatingFunds(false);
+    }
+
+    function selectLayoutMode(nextMode: LayoutMode): void {
+        localStorage.setItem(LAYOUT_STORAGE_KEY, nextMode);
+        setLayoutMode(nextMode);
     }
 
     function openThemePicker(): void {
@@ -754,6 +817,24 @@ export function App() {
 
     const uasm = stats.transactionTotal + stats.keyNumber;
 
+    const isStacked = layoutMode === "stacked";
+
+    const layoutClassName = isStacked
+        ? "flex flex-1 flex-col gap-3 p-4"
+        : "grid flex-1 grid-cols-2 grid-rows-[2fr_3fr] gap-3 p-4";
+
+    const sectionClassName = isStacked
+        ? "shrink-0 overflow-x-auto rounded border border-app-border bg-app-surface"
+        : "overflow-auto rounded border border-app-border bg-app-surface";
+
+    const notesSectionClassName = isStacked
+        ? "shrink-0 overflow-x-auto rounded border border-app-border bg-app-surface"
+        : "overflow-hidden rounded border border-app-border bg-app-surface";
+
+    const notesFieldClassName = isStacked
+        ? "min-h-40 w-full resize-none bg-transparent p-3 text-sm text-app-text outline-none"
+        : "h-full w-full resize-none bg-transparent p-3 text-sm text-app-text outline-none";
+
     const isCustomTheme = theme === "custom";
     const currentThemeLabel = THEMES.find((themeOption) => themeOption.id === theme)?.label ?? "Dark";
     const cloudStatusLabel = CLOUD_STATUS_LABELS[cloudStatus];
@@ -784,24 +865,24 @@ export function App() {
                 onNewFund={() => setIsCreatingFunds(true)}
             />
 
-            <div className="grid flex-1 grid-cols-2 grid-rows-[2fr_3fr] gap-3 p-4">
-                <section className="overflow-auto rounded border border-app-border bg-app-surface">
+            <div className={layoutClassName}>
+                <section className={sectionClassName}>
                     <SummaryArea
                         uasm={uasm}
                         funds={fundsTotal}
                     />
                 </section>
 
-                <section className="overflow-hidden rounded border border-app-border bg-app-surface">
+                <section className={notesSectionClassName}>
                     <textarea
                         value={notes}
                         placeholder="Notes..."
                         onChange={handleNotesChange}
-                        className="h-full w-full resize-none bg-transparent p-3 text-sm text-app-text outline-none"
+                        className={notesFieldClassName}
                     />
                 </section>
 
-                <section className="overflow-auto rounded border border-app-border bg-app-surface">
+                <section className={sectionClassName}>
                     <TransactionTable
                         key={currentJohn.id}
                         johnId={currentJohn.id}
@@ -810,7 +891,7 @@ export function App() {
                         onStatsChange={setStats}
                     />
                 </section>
-                <section className="overflow-auto rounded border border-app-border bg-app-surface">
+                <section className={sectionClassName}>
                     <FundsTable
                         key={currentJohn.id}
                         johnId={currentJohn.id}
@@ -821,22 +902,54 @@ export function App() {
                 </section>
             </div>
 
-            <footer className="flex items-center justify-between gap-4 border-t border-app-border bg-app-panel px-4 py-1 text-xs text-app-muted">
+            <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-app-border bg-app-panel px-4 py-1 text-xs text-app-muted">
                 <span className="flex items-center gap-1.5" role="status">
                     <span aria-hidden="true" className={`size-1.5 rounded-full ${cloudStatusDotClass}`} />
                     {cloudStatusLabel}
                 </span>
 
-                <button
-                    type="button"
-                    onClick={openThemePicker}
-                    title="Choose theme"
-                    aria-haspopup="dialog"
-                    className="flex items-center gap-1.5 rounded-full border border-app-border bg-app-raised px-2.5 py-0.5 font-medium text-app-muted transition-colors hover:border-app-border-strong hover:text-app-text"
-                >
-                    <span aria-hidden="true" className="size-2 rounded-full bg-app-accent" />
-                    {currentThemeLabel}
-                </button>
+                <div className="flex items-center gap-2">
+                    <div
+                        role="group"
+                        aria-label="Layout mode"
+                        className="flex items-center gap-0.5 rounded-full border border-app-border bg-app-raised p-0.5"
+                    >
+                        {LAYOUT_MODES.map((option) => {
+                            const optionId = option.id;
+                            const optionLabel = option.label;
+                            const isActive = optionId === layoutMode;
+
+                            const buttonClassName = isActive
+                                ? "rounded-full bg-app-button px-2.5 py-0.5 font-medium text-app-text"
+                                : "rounded-full px-2.5 py-0.5 font-medium text-app-muted transition-colors hover:text-app-text";
+
+                            const selectHandler = () => selectLayoutMode(optionId);
+
+                            return (
+                                <button
+                                    key={optionId}
+                                    type="button"
+                                    onClick={selectHandler}
+                                    aria-pressed={isActive}
+                                    className={buttonClassName}
+                                >
+                                    {optionLabel}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={openThemePicker}
+                        title="Choose theme"
+                        aria-haspopup="dialog"
+                        className="flex items-center gap-1.5 rounded-full border border-app-border bg-app-raised px-2.5 py-0.5 font-medium text-app-muted transition-colors hover:border-app-border-strong hover:text-app-text"
+                    >
+                        <span aria-hidden="true" className="size-2 rounded-full bg-app-accent" />
+                        {currentThemeLabel}
+                    </button>
+                </div>
             </footer>
 
             <dialog
