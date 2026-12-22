@@ -1,5 +1,5 @@
 # wietyy's amazing AGENTS.md template
-> Revision: Dec 6, 2026
+> Revision: Dec 21, 2026
 
 ## Quoth Cave Johnson, "what the hell am i supposed to do with this"?
 - This is the AGENTS.md file.
@@ -61,4 +61,5 @@
 - The `cloudAutoLoaded` session flag is only set after a successful auto-load attempt (including "no data"), so a network failure retries on the next page load instead of disabling auto-load for the session. `applyCloudData` ignores non-string values and never restores `loginKey`, and `login()` rejects empty/whitespace secret keys.
 - The `mike.svg` avatar in `ActionBar` and `Home` is loaded from a raw.githubusercontent URL, not from `public/`.
 - **Custom icon**: clicking the top-left icon (`CustomIcon.tsx`, rendered by `ActionBar`) opens a `<dialog>` to set an SVG by link or file upload. Stored globally under `customIcon` as a URL or `data:image/svg+xml;base64,…` URI (so cloud sync picks it up), capped at 100 KB per upload. One string drives both the header `<img>` and the `<link rel="icon">`; the module captures the original favicon href at import time so reset restores `/src/mike.svg` rather than a previously applied icon. Reset is an explicit button — emptying the link field does not clear the icon.
+- **Fund notes**: in `FundsTable.tsx`, the note row under each fund starts **expanded** by default. The component tracks `hiddenNotes` (fund IDs the user collapsed with the note button), so a fund with a note shows it on first render and new funds show their notes too. The toggle state is local React state, not stored.
 - Bump the `Revision:` date at the top of this file whenever you edit it.

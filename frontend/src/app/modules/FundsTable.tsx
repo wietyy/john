@@ -270,7 +270,7 @@ export function FundsTable({
     const initialFunds = readFunds(johnId);
     const [funds, setFunds] = useState<Fund[]>(() => initialFunds);
     const [editingFund, setEditingFund] = useState<Fund | null>(null);
-    const [visibleNotes, setVisibleNotes] = useState<number[]>([]);
+    const [hiddenNotes, setHiddenNotes] = useState<number[]>([]);
 
     useEffect(() => {
         const totalAmount = sumFunds(funds);
@@ -329,7 +329,7 @@ export function FundsTable({
     }
 
     function toggleNote(fundId: number) {
-        setVisibleNotes((current) => {
+        setHiddenNotes((current) => {
             const containsId = current.includes(fundId);
             if (containsId) {
                 return current.filter((id) => id !== fundId);
@@ -378,7 +378,7 @@ export function FundsTable({
 
     sortedFunds.forEach((fund) => {
         const fundId = fund.id;
-        const isNoteVisible = visibleNotes.includes(fundId);
+        const isNoteHidden = hiddenNotes.includes(fundId);
 
         const toggleNoteHandler = () => toggleNote(fundId);
         const editFundHandler = () => editFund(fundId);
@@ -450,7 +450,7 @@ export function FundsTable({
             </tr>,
         );
 
-        if (isNoteVisible && hasNote) {
+        if (!isNoteHidden && hasNote) {
             const noteKey = `${fundId}-note`;
 
             rows.push(
